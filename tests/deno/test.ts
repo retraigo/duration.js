@@ -1,5 +1,5 @@
 import Duration from "../../mod.ts";
-import { assertEquals, assertGreater, assertLess } from "jsr:@std/assert";
+import { assertEquals, assertGreater, assertLess } from "jsr:@std/assert@1";
 
 Deno.test({
   name: "Default duration is a zero duration.",
@@ -184,6 +184,34 @@ Deno.test("ISO 8601 parsing and stringifying", () => {
   const iso4 = "P0H";
   const duration4 = new Duration(iso4);
   assertEquals(duration4.toISOString(), iso4);
+});
+
+Deno.test("Millisecond and whole-day ISO durations round trip", () => {
+  const cases = [
+    [1, "PT0.001S"],
+    [50, "PT0.050S"],
+    [1001, "PT1.001S"],
+    [0, "P0H"],
+    [86400000, "P1D"],
+    [-86400000, "-P1D"],
+    [-61001, "-PT1M1.001S"],
+  ] as const;
+  for (const [ms, iso] of cases) {
+    assertEquals(new Duration(ms).toISOString(), iso);
+    assertEquals(Duration.parseISOString(iso), ms);
+  }
+  assertEquals(Duration.parseISOString("PT0.1S"), 100);
+  assertEquals(Duration.parseISOString("PT0.0125S"), 12.5);
+});
+
+Deno.test("Negative durations have one sign before the formatted value", () => {
+  assertEquals(new Duration(-1).toTimeString(), "-00:00:00:00:001:000:000");
+  assertEquals(new Duration(-1500).toTimeString("s", "ms"), "-01:500");
+  assertEquals(
+    new Duration(-1500).toWordString(true),
+    "minus one second, five hundred milliseconds",
+  );
+  assertEquals(new Duration(-10000).toWordString(["s"]), "minus ten seconds");
 });
 
 Deno.test("Default .toString() returns short string", () => {

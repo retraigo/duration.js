@@ -577,14 +577,18 @@ export class Duration implements DurationObjWithRaw {
    * @returns ISO 8601 duration
    */
   toISOString(): string {
+    if (this.raw < 0) return "-" + this.abs().toISOString();
     let isoString = "P";
     if (this.d !== 0) isoString += `${this.d}D`;
     isoString += "T";
     if (this.h !== 0) isoString += `${this.h}H`;
     if (this.m !== 0) isoString += `${this.m}M`;
-    if (this.s !== 0 || this.ms !== 0) isoString += `${this.s}.${this.ms}S`;
-    if (isoString.endsWith("T")) isoString = isoString.slice(0, isoString.length - 1)
-    if (isoString === "PT" || isoString === "P") isoString = "P0H"
+    if (this.s !== 0 || this.ms !== 0) {
+      const ms = String(this.ms).padStart(3, "0");
+      isoString += `${this.s}.${ms}S`;
+    }
+    if (isoString.endsWith("T")) isoString = isoString.slice(0, -1);
+    if (isoString === "P") return "P0H";
     return isoString;
   }
 
@@ -638,6 +642,10 @@ export class Duration implements DurationObjWithRaw {
     fromT: keyof DurationObj = "d",
     toT: keyof DurationObj = "ns",
   ): string {
+    if (this.raw < 0) {
+      const time = this.abs().toTimeString(fromT, toT);
+      return time ? "-" + time : time;
+    }
     if (
       typeof fromT !== "string" ||
       typeof toT !== "string" ||
@@ -661,6 +669,13 @@ export class Duration implements DurationObjWithRaw {
   toWordString(skipZeroDurations?: true): string;
   toWordString(values: string[]): string;
   toWordString(values: string[] | null | true = []): string {
+    if (this.raw < 0) {
+      const duration = this.abs();
+      const words = Array.isArray(values)
+        ? duration.toWordString(values)
+        : duration.toWordString(values ?? undefined);
+      return words ? "minus " + words : words;
+    }
     if (!Array.isArray(values) || values.length === 0) {
       return `${
         this.array
@@ -769,15 +784,29 @@ export class Duration implements DurationObjWithRaw {
    * @returns Number of milliseconds in the duration;
    */
   static parseISOString(isoString: string): number {
-    const s = isoString.toLowerCase();
-    if (!s.startsWith("p") || !s.includes("t")) {
+    const sign = isoString.startsWith("-") ? -1 : 1;
+    const s = isoString.slice(sign < 0 ? 1 : 0).toLowerCase();
+    // Keep accepting the zero representation emitted by toISOString.
+    if (s === "p0h") return 0;
+    if (!s.startsWith("p") || (!s.includes("t") && !/^p\d+d$/.test(s))) {
       throw new Error(`Invalid ISO 8601 duration ${isoString}.`);
     }
     const components = s.slice(1).split("t");
     if (components[0].includes("y") || components[0].includes("m")) {
       throw new Error(`Year and month are not supported.`);
     }
-    return new Duration(components[0]).raw + new Duration(components[1]).raw;
+    // Parse the fraction separately: 1.001 * 1000 is not exactly 1001.
+    let fraction = 0;
+    const time = (components[1] ?? "").replace(
+      /(-?\d+)\.(\d+)s$/,
+      (_, seconds, digits) => {
+        fraction = Number(digits + "e" + (3 - digits.length));
+        if (seconds.startsWith("-")) fraction = -fraction;
+        return seconds + "s";
+      },
+    );
+    return sign * (Duration.#readString(components[0]).raw +
+      Duration.#readString(time).raw + fraction);
   }
 
   /**

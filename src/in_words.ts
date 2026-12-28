@@ -11,7 +11,7 @@ const digits = [
   "nine",
 ];
 const teens = [
-  "",
+  "ten",
   "eleven",
   "twelve",
   "thirteen",
@@ -93,5 +93,5 @@ export default function (n: number): string {
       ).replace("{tens}", tens[digitNumbers[i]]),
     );
   }
-  return digitStrings.reverse().join(" ");
+  return digitStrings.reverse().join(" ").trim().replace(/ and$/, "");
 }
